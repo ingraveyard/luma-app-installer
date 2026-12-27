@@ -12,8 +12,8 @@ using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
-[assembly:AssemblyVersion("1.0.0.0")]
-[assembly:AssemblyInformationalVersion("1.0 Beta")]
+[assembly:AssemblyVersion("1.0.1.0")]
+[assembly:AssemblyInformationalVersion("1.0.1 Beta")]
 [assembly:AssemblyProduct("Luma App Installer")]
 class Luma {
  static Stream Resource(string n){return typeof(Luma).Assembly.GetManifestResourceStream(n);}
@@ -23,7 +23,7 @@ class Luma {
  CheckBox C(string n){return Get<CheckBox>(n);}
  TextBlock Status{get{return Get<TextBlock>("status");}}
  class Item {
-  public string id,name,sets,mode,version,hash,type,locale;
+  public string id,name,sets,mode,version,hash,type,locale,arch="x64";
   public CheckBox box=new CheckBox();
   public TextBlock state=new TextBlock{Foreground=Brushes.Lavender,FontSize=12,Margin=new Thickness(0,6,0,0),TextTrimming=TextTrimming.CharacterEllipsis};
   public void Set(string s){state.Text=s;state.ToolTip=s;}
@@ -54,7 +54,13 @@ class Luma {
   var data=report?log.ToArray():Selected.Select(i=>i.id).ToArray();
   if(data.Length>0 && d.ShowDialog()==true)File.WriteAllLines(d.FileName,data);
  }
+ const string NvidiaUrl="https://www.nvidia.com/en-us/software/nvidia-app/";
+ Action<string> openSite=url=>Process.Start(url);
+ static string Variant(Item i){
+  return i.id=="Apache.OpenOffice"?" --architecture "+i.arch+" --locale "+i.locale+" --installer-type "+i.type:"";
+ }
  Luma(){
+  B("nvidia").Click+=delegate{Guard(()=>openSite(NvidiaUrl));};
   foreach(string key in new[]{"cat","qr"}){
    using(var stream=Resource(key=="cat"?"mascot.png":"qr.png")){
     Get<Image>(key).Source=BitmapFrame.Create(stream,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
@@ -64,7 +70,7 @@ class Luma {
    string line;
    while((line=reader.ReadLine())!=null){
     var a=line.Split('|');
-    var i=new Item{id=a[0],name=a[1],sets=a[2],mode=a[3],version=a[4],hash=a[5],type=a[10],locale=a[11]};
+    var i=new Item{id=a[0],name=a[1],sets=a[2],mode=a[3],version=a[4],hash=a[5],type=a[10],locale=a[11],arch=a.Length==13?a[12]:"x64"};
     all.Add(i);
     i.box.Content=new TextBlock{Text=i.name,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap};
     i.box.Checked+=delegate{Count();};i.box.Unchecked+=delegate{Count();};
@@ -73,7 +79,7 @@ class Luma {
      if(MessageBox.Show(i.id+"\n"+a[6]+"\n"+a[7]+"\n\nИсточник версии "+a[4]+"\n"+a[9]+"\n\nSHA-256\n"+a[5]+"\n\nОткрыть "+url+"?",i.name,MessageBoxButton.YesNo)==MessageBoxResult.Yes)Guard(()=>Process.Start(url));};
     var row=new DockPanel();DockPanel.SetDock(info,Dock.Right);row.Children.Add(info);row.Children.Add(i.box);
     var stack=new StackPanel();stack.Children.Add(row);stack.Children.Add(i.state);
-    i.Set((i.mode=="cache"?"↓   ":"")+i.version);
+    i.Set(i.id=="Apache.OpenOffice"?"↓   4.1.17  ·  RU  ·  x86":(i.mode=="cache"?"↓   ":"")+i.version);
     Get<Panel>("cards").Children.Add(new Border{Child=stack,Padding=new Thickness(11),CornerRadius=new CornerRadius(15),Margin=new Thickness(4),BorderThickness=new Thickness(1),BorderBrush=new SolidColorBrush(Color.FromArgb(42,255,255,255)),Background=new LinearGradientBrush(Color.FromArgb(39,225,209,255),Color.FromArgb(13,169,134,255),65)});
    }
   }
@@ -116,7 +122,7 @@ class Luma {
   }
  }
  static string DownloadArgs(Item i,string common,string dir){
-  return "download"+common+" --version "+i.version+" --architecture x64 --installer-type "+i.type+
+  return "download"+common+" --version "+i.version+" --architecture "+i.arch+" --installer-type "+i.type+
    (i.locale==""?"":" --locale "+i.locale)+" --skip-dependencies --download-directory \""+dir+"\"";
  }
  static string Verify(string stage,string dest,Item i){
@@ -133,7 +139,7 @@ class Luma {
   if(installer==null || Digest(installer)!=i.hash)throw new InvalidDataException("Нет установщика с ожидаемым SHA-256");
   // Never trust or package WinGet's metadata. Only remove sidecars in this fresh staging folder.
   foreach(string yaml in metadata)File.Delete(yaml);
-  string name=i.id+"-"+i.version+"-x64"+Extension(i.type);
+  string name=i.id+"-"+i.version+"-"+i.arch+Extension(i.type);
   string target=Path.Combine(stage,name);
   if(!String.Equals(installer,target,StringComparison.OrdinalIgnoreCase))File.Move(installer,target);
   using(var stream=new FileStream(target,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete))
@@ -166,13 +172,13 @@ class Luma {
   string current=present?list.output.Split('\n').Last().Trim():"Не установлено";
   if(cancel)return "Отменено";
   if(op=="check"){
-   var show=await Task.Run(()=>exec("show"+common).Ensure());
+   var show=await Task.Run(()=>exec("show"+common+Variant(i)).Ensure());
    var version=show.Split('\n').SkipWhile(l=>!l.Contains("["+i.id+"]")).Skip(1).FirstOrDefault();
    return current+" • "+(version??"версия неизвестна").Trim();
   }
   string action=Plan(present,update);
   if(action=="skip")return "Уже есть • "+current;
-  var result=await Task.Run(()=>exec(action+common+" --silent"+(present?"":" --no-upgrade")));
+  var result=await Task.Run(()=>exec(action+common+Variant(i)+" --silent"+(present?"":" --no-upgrade")));
   if(present && result.code==unchecked((int)0x8A15002B))return "Нет обновлений";
   result.Ensure();return present?"Обновлено":"Установлено";
  }
@@ -231,7 +237,7 @@ class Luma {
  static void Assert(bool b,string s){if(!b)throw new Exception(s);File.AppendAllText("tests.log","PASS "+s+Environment.NewLine);}
  async Task Test(){
   File.WriteAllText("tests.log","");
-  Assert(all.Count==26 && all.All(i=>i.hash.Length==64),"catalog");
+  Assert(all.Count==27 && all.All(i=>i.hash.Length==64),"catalog");
   B("p1").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
   Assert(Selected.Count()==3,"preset and owner filter");Capture("catalog");
   var pair=all.Take(2).ToArray();
@@ -273,29 +279,40 @@ class Luma {
   Assert(Directory.GetFiles(dest).Length==2 && Digest(Path.Combine(dest,"Test-1-x64.msi"))==sample.hash &&
    File.ReadAllText(Path.Combine(dest,"SHA256SUMS.txt")).Trim()==sample.hash+"  Test-1-x64.msi","installer + YAML isolated");
   foreach(string f in Directory.GetFiles(dest))File.Delete(f);Directory.Delete(dest);
-  Assert(all.Where(i=>i.mode=="cache").All(i=>DownloadArgs(i,"","dir").Contains("--architecture x64 --installer-type "+i.type) && Extension(i.type)!="") &&
+  Assert(all.Where(i=>i.mode=="cache").All(i=>DownloadArgs(i,"","dir").Contains("--architecture "+i.arch+" --installer-type "+i.type) && Extension(i.type)!="") &&
    DownloadArgs(all.First(i=>i.id=="GIMP.GIMP"),"","dir").Contains("--locale en-US"),"download constraints");
   exec=s=>{throw new Exception("unexpected command");};
   await Queue(pair,"download","ARM64");Assert(Status.Text.Contains("x64") && failed.Count==2,"ARM64 host blocked");
+  var office=all.Single(i=>i.id=="Apache.OpenOffice");
+  Assert(DownloadArgs(office,"","dir").Contains("--architecture x86 --installer-type nullsoft --locale ru"),"OpenOffice RU x86 cache");
+  SelectSet("2");Assert(!Selected.Contains(office) && Selected.Any(i=>i.name=="LibreOffice"),"Office preset keeps LibreOffice");
+  ReadSet(new[]{office.id});Assert(Selected.Single()==office,"OpenOffice import");
+  cmds.Clear();exec=s=>{cmds.Add(s);return s.StartsWith("list ")?new Reply(-1978335212,""):new Reply(0,"v1.30.320");};
+  await Queue(new[]{office},"install","AMD64");
+  Assert(cmds.Last().StartsWith("install --id Apache.OpenOffice ") && cmds.Last().Contains("--architecture x86 --locale ru --installer-type nullsoft") && !cmds[1].Contains("--architecture"),"OpenOffice install variant");
+  string opened=null;openSite=u=>opened=u;cmds.Clear();
+  B("nvidia").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  Assert(opened==NvidiaUrl && cmds.Count==0 && !all.Any(i=>i.id.ToLowerInvariant().Contains("nvidia")),"NVIDIA official page only");
   var demo=new Luma();demo.C("owner").IsChecked=true;demo.Owner();demo.SelectSet("3");demo.Capture("gaming");
  }
  [STAThread] static int Main(string[] args){
   bool test=args.Contains("--test");
   try{
    var app=new Application();var l=new Luma();
-   bool downloadProbe=args.Contains("--probe-download-7zip");
-   if(test || args.Contains("--probe") || downloadProbe){
+   bool officeProbe=args.Contains("--probe-openoffice") || args.Contains("--probe-download-openoffice");
+   bool downloadProbe=args.Contains("--probe-download-7zip") || args.Contains("--probe-download-openoffice");
+   if(test || args.Contains("--probe") || officeProbe || downloadProbe){
     app.Dispatcher.InvokeAsync(new Action(async delegate{
      try{if(test)await l.Test();else{
       if(downloadProbe)l.folder=Directory.CreateDirectory("download-test-"+Guid.NewGuid().ToString("N")).FullName;
-      await l.Queue(l.all.Take(1).ToArray(),downloadProbe?"download":"check",Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE"));
+      await l.Queue(officeProbe?l.all.Where(i=>i.id=="Apache.OpenOffice").ToArray():l.all.Take(1).ToArray(),downloadProbe?"download":"check",Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE"));
       File.WriteAllLines(downloadProbe?"download-probe.log":"probe.log",l.log);
       if(l.failed.Count>0){app.Shutdown(2);return;}
      }app.Shutdown(0);}catch(Exception e){File.AppendAllText("tests.log",e.ToString());app.Shutdown(1);}
     }));
     return app.Run();
    }
-   var w=new Window{Title="Luma App Installer  •  1.0 Beta",Content=l.ui,Width=1130,Height=760,MinWidth=940,MinHeight=680,WindowStartupLocation=WindowStartupLocation.CenterScreen};
+   var w=new Window{Title="Luma App Installer  •  1.0.1 Beta",Content=l.ui,Width=1130,Height=760,MinWidth=940,MinHeight=680,WindowStartupLocation=WindowStartupLocation.CenterScreen};
    w.Closing+=(s,e)=>{if(l.busy){e.Cancel=true;l.B("stop").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));}};
    return app.Run(w);
   }catch(Exception e){if(test)File.WriteAllText("tests.log",e.ToString());else MessageBox.Show(e.Message);return 1;}

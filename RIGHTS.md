@@ -13,7 +13,13 @@ catalog.txt содержит ID, название, номера пресетов
 
 ## English
 
-Fields in catalog.txt are ID, display name, preset numbers, mode, version, SHA-256, declared license, homepage, reference link and installer URL. All 26 IDs were checked with winget show. The source is the Microsoft community catalog. Third-party binaries are excluded from this release.
+Fields in catalog.txt are ID, display name, preset numbers, mode, version, SHA-256, declared license, homepage, reference link and installer URL. All 27 IDs were checked with winget show. The source is the Microsoft community catalog. Third-party binaries are excluded from this release.
 
 The cache flag allows local download for servicing only. It grants no redistribution rights. Before transferring a PC, check the exact binary and components, preserve notices and license texts, satisfy applicable GPL/LGPL/MPL source obligations and review trademark restrictions. MIT requires copyright and permission notices. Respect unRAR restrictions. Omit packages if obligations cannot be met. Owner-only software has no pre-sale clearance. Adobe OEM distribution requires separate review. Driver utilities and FurMark are excluded. Blender is a manual rendering workload only. No driver or stress job is launched by Luma.
-Last two fields in catalog.txt specify WinGet installer type and optional installer locale. The pinned SHA-256 identifies the exact payload. Architecture is selected by WinGet, with no separate PE header analysis.
+Fields 11 and 12 in catalog.txt specify WinGet installer type and optional installer locale. The pinned SHA-256 identifies the exact payload. Optional field 13 specifies the download architecture (default x64). Apache OpenOffice uses x86. No separate PE header analysis.
+
+## Apache OpenOffice & NVIDIA App
+
+[Apache OpenOffice](https://www.openoffice.org/license.html) распространяется под [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). При передаче сохраняйте текст лицензии, применимые уведомления NOTICE и условия компонентов. Учитывайте права на товарные знаки. [NVIDIA App](https://www.nvidia.com/en-us/software/nvidia-app/) доступна только по ссылке. Проверяйте условия NVIDIA перед установкой.
+
+Preserve the Apache license, relevant NOTICE files and component notices when redistributing OpenOffice. Review trademarks and third-party terms separately. NVIDIA App is an external link only. No NVIDIA software, drivers or rights to redistribute them are included.

@@ -1,4 +1,12 @@
-﻿# 1.0 Beta
+﻿# 1.0.1 Beta
+
+- Added Apache OpenOffice 4.1.17 (WinGet 4.117.9818, x86, ru) alongside LibreOffice. Office still selects LibreOffice by default.
+- Added an explicit manual link to NVIDIA App outside the WinGet queue. No driver actions.
+- Selected download architecture per package and included it in verified filenames.
+- Добавлен Apache OpenOffice для ручного выбора в списке. Набор «Офис» сохраняет LibreOffice. Карточка NVIDIA App открывает официальный сайт и ничего не устанавливает.
+- 26 automated checks. See README for live test scope.
+
+# 1.0 Beta
 
 - Initial portable WPF build with embedded mascot, QR and 26 WinGet IDs.
 - Four presets, owner filter, validated TXT import/export, sequential queue, optional updates, stop and retry.

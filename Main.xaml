@@ -9,7 +9,7 @@
 <Border Background="#320E0921" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="24">
 <DockPanel Margin="15">
 <StackPanel DockPanel.Dock="Bottom"><Image Name="qr" Width="82" Height="82"/><TextBlock Text="TikTok  ·  @luma.by.ingraveyard" FontSize="12" HorizontalAlignment="Center" Margin="0,6,0,10"/><StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><Button Name="git">GitHub</Button><Button Name="boost">Boosty</Button></StackPanel></StackPanel>
-<StackPanel><Image Name="cat" Height="137"/><TextBlock FontSize="28" FontWeight="Bold" HorizontalAlignment="Center">Luma</TextBlock><TextBlock Foreground="#D1C2FF" HorizontalAlignment="Center" Margin="0,0,0,19">App Installer   /   1.0 Beta</TextBlock>
+<StackPanel><Image Name="cat" Height="137"/><TextBlock FontSize="28" FontWeight="Bold" HorizontalAlignment="Center">Luma</TextBlock><TextBlock Foreground="#D1C2FF" HorizontalAlignment="Center" Margin="0,0,0,19">App Installer   /   1.0.1 Beta</TextBlock>
 <StackPanel Name="sets"><Button Name="p1">Новый ПК</Button><Button Name="p2">Офис</Button><Button Name="p3">Игровой</Button><Button Name="p4">Диагностика</Button><Button Name="clear">Снять выбор</Button></StackPanel>
 </StackPanel></DockPanel></Border>
 <DockPanel Grid.Column="1" Margin="20,4,0,0">
@@ -23,5 +23,6 @@
 <TextBlock Name="status" Margin="4,0,0,9" TextTrimming="CharacterEllipsis" Foreground="#D8CBFF">Выберите набор или отметьте приложения вручную.</TextBlock>
 <WrapPanel><Button Name="check">Проверить</Button><Button Name="install" Background="#7645D5">Установить</Button><Button Name="download">Скачать</Button><Button Name="stop" IsEnabled="False">Отмена</Button><Button Name="retry" IsEnabled="False">Повтор</Button><Button Name="report" IsEnabled="False">Отчёт</Button></WrapPanel>
 </StackPanel>
+<Button DockPanel.Dock="Bottom" Name="nvidia" ToolTip="https://www.nvidia.com/en-us/software/nvidia-app/" Background="#2546B894">NVIDIA App   ↗     Ручная установка с сайта NVIDIA    ·    Без запуска драйверов</Button>
 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><UniformGrid Name="cards" Columns="3" VerticalAlignment="Top"/></ScrollViewer>
 </DockPanel></Grid></Grid>
