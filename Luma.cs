@@ -12,8 +12,8 @@ using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
-[assembly:AssemblyVersion("1.0.1.0")]
-[assembly:AssemblyInformationalVersion("1.0.1 Beta")]
+[assembly:AssemblyVersion("1.1.0.0")]
+[assembly:AssemblyInformationalVersion("1.1.0 Beta")]
 [assembly:AssemblyProduct("Luma App Installer")]
 class Luma {
  static Stream Resource(string n){return typeof(Luma).Assembly.GetManifestResourceStream(n);}
@@ -30,11 +30,78 @@ class Luma {
  }
  List<Item> all=new List<Item>(),failed=new List<Item>();
  List<string> log=new List<string>();
- bool busy,cancel;
- string last,folder;
+ bool busy,cancel,lastUpdate,newPc;
+ string last,folder,storage,historyFile,historyError;
  IEnumerable<Item> Selected{get{return all.Where(i=>i.box.IsChecked==true && i.box.IsEnabled);}}
+ ComboBox SavedSets{get{return Get<ComboBox>("customSets");}}
+ TextBlock Mode{get{return Get<TextBlock>("mode");}}
  void Count(){Get<TextBlock>("count").Text="Приложения   ·   "+Selected.Count()+" из "+all.Count;}
  void SelectSet(string s){foreach(var i in all)i.box.IsChecked=i.box.IsEnabled && i.sets.Contains(s);}
+ void NewPc(){
+  newPc=true;C("updates").IsChecked=false;SelectSet("1");
+  Mode.Text="Новый ПК • 1/3  Выберите нужные программы и нажмите «Проверить». Установка только после подтверждения.";
+ }
+ void LeaveMode(){newPc=false;Mode.Text="Выбирайте готовые или собственные наборы. Обновления только по подтверждению.";}
+ string SetsDir{get{return Path.Combine(storage,"Sets");}}
+ string HistoryDir{get{return Path.Combine(storage,"History");}}
+ static string SetName(string name){
+  name=(name??"").Trim();
+  if(name.Length<1 || name.Length>48 || name.Any(c=>!Char.IsLetterOrDigit(c) && c!=' ' && c!='-' && c!='_'))
+   throw new Exception("Имя набора: 1–48 букв, цифр, пробелов, дефисов или подчёркиваний.");
+  return name;
+ }
+ string SetPath(string name){return Path.Combine(SetsDir,"Set-"+SetName(name)+".txt");}
+ void RefreshSets(string name=""){
+  SavedSets.ItemsSource=Directory.Exists(SetsDir)?Directory.GetFiles(SetsDir,"Set-*.txt").Select(f=>Path.GetFileNameWithoutExtension(f).Substring(4)).OrderBy(n=>n).ToArray():new string[0];
+  SavedSets.Text=name;
+ }
+ void StoreSet(string name,bool overwrite){
+  name=SetName(name);
+  var ids=Selected.Select(i=>i.id).ToArray();
+  if(ids.Length==0)throw new Exception("Отметьте хотя бы одну программу.");
+  string target=SetPath(name);
+  if(File.Exists(target) && !overwrite)throw new IOException("Набор уже существует.");
+  Directory.CreateDirectory(SetsDir);
+  string temp=target+"."+Guid.NewGuid().ToString("N")+".tmp";
+  try{
+   File.WriteAllLines(temp,ids);
+   if(File.Exists(target))File.Replace(temp,target,null);else File.Move(temp,target);
+  }finally{if(File.Exists(temp))File.Delete(temp);}
+  RefreshSets(name);
+ }
+ void LoadSavedSet(string name){
+  var f=SetPath(name);
+  if(new FileInfo(f).Length>8192)throw new Exception("Лимит 8 КБ");
+  ReadSet(File.ReadAllLines(f));LeaveMode();SavedSets.Text=name;
+ }
+ void SaveNamed(){
+  string name=SetName(SavedSets.Text);
+  bool exists=File.Exists(SetPath(name));
+  if(exists && MessageBox.Show("Заменить набор «"+name+"»?","Luma",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+  StoreSet(name,exists);Status.Text="Набор сохранён • "+name;
+ }
+ void BeginHistory(){
+  historyFile=null;historyError=null;
+  try{
+   Directory.CreateDirectory(HistoryDir);
+   historyFile=Path.Combine(HistoryDir,DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss_fff")+"_"+Guid.NewGuid().ToString("N").Substring(0,8)+".txt");
+  }catch(Exception e){historyError=e.Message;}
+ }
+ void Record(string line){
+  log.Add(line);
+  if(historyFile!=null)try{File.AppendAllText(historyFile,line+Environment.NewLine,System.Text.Encoding.UTF8);}
+  catch(Exception e){historyError=e.Message;historyFile=null;}
+ }
+ void OpenHistory(){
+  var files=Directory.Exists(HistoryDir)?Directory.GetFiles(HistoryDir,"*.txt").OrderByDescending(f=>f).ToArray():new string[0];
+  if(files.Length==0){Status.Text="Журнал пуст. Сначала выполните проверку или установку.";return;}
+  var list=new ComboBox{Margin=new Thickness(10),ItemsSource=files.Select(f=>Path.GetFileNameWithoutExtension(f)).ToArray()};
+  var content=new TextBox{Margin=new Thickness(10),IsReadOnly=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,FontFamily=new FontFamily("Consolas")};
+  var body=new DockPanel();DockPanel.SetDock(list,Dock.Top);body.Children.Add(list);body.Children.Add(content);
+  list.SelectionChanged+=delegate{try{content.Text=File.ReadAllText(files[list.SelectedIndex]);}catch(Exception e){content.Text=e.Message;}};
+  list.SelectedIndex=0;
+  new Window{Title="Luma • локальный журнал",Width=780,Height=520,Content=body,WindowStartupLocation=WindowStartupLocation.CenterOwner,Owner=Window.GetWindow(ui)}.ShowDialog();
+ }
  void Owner(){
   foreach(var i in all.Where(x=>x.mode=="owner")){
    i.box.IsEnabled=C("owner").IsChecked==true;
@@ -59,7 +126,8 @@ class Luma {
  static string Variant(Item i){
   return i.id=="Apache.OpenOffice"?" --architecture "+i.arch+" --locale "+i.locale+" --installer-type "+i.type:"";
  }
- Luma(){
+ Luma(string dataDir=null){
+  storage=dataDir??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Luma","AppInstaller");
   B("nvidia").Click+=delegate{Guard(()=>openSite(NvidiaUrl));};
   foreach(string key in new[]{"cat","qr"}){
    using(var stream=Resource(key=="cat"?"mascot.png":"qr.png")){
@@ -84,17 +152,22 @@ class Luma {
    }
   }
   Owner();C("owner").Click+=delegate{Owner();};
-  for(int n=1;n<=4;n++){string s=n.ToString();B("p"+s).Click+=delegate{SelectSet(s);};}
-  B("clear").Click+=delegate{SelectSet("-");};
+  B("p1").Click+=delegate{NewPc();};
+  for(int n=2;n<=4;n++){string s=n.ToString();B("p"+s).Click+=delegate{LeaveMode();SelectSet(s);};}
+  B("clear").Click+=delegate{LeaveMode();SelectSet("-");};
+  Guard(()=>RefreshSets());
+  B("storeSet").Click+=delegate{Guard(()=>SaveNamed());};
+  B("useSet").Click+=delegate{Guard(()=>{LoadSavedSet(SavedSets.Text);Status.Text="Набор выбран. Ничего не установлено.";});};
+  B("history").Click+=delegate{Guard(()=>OpenHistory());};
   B("load").Click+=delegate{Guard(delegate{
    var d=new OpenFileDialog{Filter="Luma|*.txt"};
-   if(d.ShowDialog()==true){if(new FileInfo(d.FileName).Length>8192)throw new Exception("Лимит 8 КБ");ReadSet(File.ReadAllLines(d.FileName));}
+   if(d.ShowDialog()==true){if(new FileInfo(d.FileName).Length>8192)throw new Exception("Лимит 8 КБ");ReadSet(File.ReadAllLines(d.FileName));LeaveMode();}
   });};
   B("save").Click+=delegate{Guard(()=>Save(false));};
   B("report").Click+=delegate{Guard(()=>Save(true));};
   B("git").Click+=delegate{Guard(()=>Process.Start("https://github.com/ingraveyard"));};
   B("boost").Click+=delegate{Guard(()=>Process.Start("https://boosty.to/ingraveyard"));};
-  foreach(string op in new[]{"check","install","download","retry"})B(op).Click+=delegate{Start(op);};
+  foreach(string op in new[]{"check","install","upgrade","download","retry"})B(op).Click+=delegate{Start(op);};
   B("stop").Click+=delegate{cancel=true;Status.Text="Остановка после текущей команды WinGet…";};
  }
  class Reply {
@@ -176,7 +249,8 @@ class Luma {
    var version=show.Split('\n').SkipWhile(l=>!l.Contains("["+i.id+"]")).Skip(1).FirstOrDefault();
    return current+" • "+(version??"версия неизвестна").Trim();
   }
-  string action=Plan(present,update);
+  if(op=="upgrade" && !present)return "Пропуск • не установлено";
+  string action=Plan(present,update || op=="upgrade");
   if(action=="skip")return "Уже есть • "+current;
   var result=await Task.Run(()=>exec(action+common+Variant(i)+" --silent"+(present?"":" --no-upgrade")));
   if(present && result.code==unchecked((int)0x8A15002B))return "Нет обновлений";
@@ -186,23 +260,29 @@ class Luma {
   try{
    var items=Selected.Where(i=>op!="retry"||failed.Contains(i)).ToArray();
    if(items.Length==0){Status.Text="Отметьте приложения для операции.";return;}
-   if(op=="retry")op=last;
+   bool retry=op=="retry";
+   if(retry)op=last;
+   bool update=retry?lastUpdate:C("updates").IsChecked==true;
    if(op=="download"){
     using(var d=new System.Windows.Forms.FolderBrowserDialog()){
      if(d.ShowDialog()!=System.Windows.Forms.DialogResult.OK)return;
      folder=d.SelectedPath;
     }
    }
-   if(op!="check" && MessageBox.Show((op=="install"?"Установка"+(C("updates").IsChecked==true?" и обновление":""):"Скачивание без запуска")+"\n"+String.Join(", ",items.Select(i=>i.name))+"\n\nПроверьте условия ⓘ и права на использование и передачу каждого пакета. Продолжить?","Luma",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-   await Queue(items,op,Environment.GetEnvironmentVariable("PROCESSOR_ARCHITEW6432")??Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE"));
+   string action=op=="upgrade"?"Обновить только установленные приложения (WinGet выберет доступные обновления)":op=="install"?"Установка"+(update?" и обновление":""):"Скачивание без запуска";
+   if(op!="check" && MessageBox.Show(action+"\n"+String.Join(", ",items.Select(i=>i.name))+"\n\nПроверьте условия ⓘ и права на использование и передачу каждого пакета. Продолжить?","Luma",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+   await Queue(items,op,Environment.GetEnvironmentVariable("PROCESSOR_ARCHITEW6432")??Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE"),retry,update);
   }catch(Exception e){MessageBox.Show(e.Message);}
  }
- async Task Queue(Item[] items,string op,string arch){
-  busy=true;last=op;cancel=false;failed.Clear();log.Clear();
-  bool update=C("updates").IsChecked==true;
-  log.Add(DateTime.Now.ToString("s")+" • "+op+" • "+arch+" • updates="+update);
+ async Task Queue(Item[] items,string op,string arch,bool retry=false,bool? updateOverride=null){
+  busy=true;last=op;cancel=false;
+  var remaining=retry?failed.Except(items).ToArray():new Item[0];
+  failed.Clear();log.Clear();
+  bool update=updateOverride??(C("updates").IsChecked==true);lastUpdate=update;
+  BeginHistory();
+  Record(DateTime.Now.ToString("s")+" • "+op+" • "+arch+" • updates="+update+" • retry="+retry);
   var bar=Get<ProgressBar>("bar");bar.Maximum=items.Length;bar.Value=0;
-  string[] controls={"cards","sets","top","check","install","download","retry","report"};
+  string[] controls={"cards","sets","top","check","install","upgrade","download","retry","report","history"};
   foreach(var k in controls)Get<FrameworkElement>(k).IsEnabled=false;
   B("stop").IsEnabled=true;
   foreach(var i in items)i.Set("В очереди");
@@ -210,27 +290,35 @@ class Luma {
    if(!Supported(arch))throw new Exception("Beta поддерживает Windows x64");
    string v=await Task.Run(()=>exec("--version").Ensure());
    if(!Recent(v))throw new Exception("Нужен WinGet 1.8 или новее");
-   log.Add("WinGet "+v);
+   Record("WinGet "+v);
    foreach(var i in items){
-    if(cancel){i.Set("Отменено");log.Add(i.id+" • Отменено");continue;}
+    if(cancel){i.Set("Отменено");Record(i.id+" • Отменено");continue;}
     Status.Text=(bar.Value+1)+" / "+items.Length+"    "+i.name;
     i.Set("Выполняется…");
     try{i.Set(await Work(i,op,update));}
     catch(Exception e){failed.Add(i);i.Set("Ошибка • "+e.Message);}
-    log.Add(i.id+" • "+i.state.Text);bar.Value++;
+    Record(i.id+" • "+i.state.Text);bar.Value++;
    }
    Status.Text=(cancel?"Остановлено":"Завершено")+"   •   "+bar.Value+" / "+items.Length+"   •   Ошибок "+failed.Count;
   }catch(Exception e){
-   Status.Text=e.Message;foreach(var i in items){i.Set("Не выполнено");failed.Add(i);}
+   Status.Text=e.Message;foreach(var i in items){i.Set("Не выполнено • "+e.Message);failed.Add(i);Record(i.id+" • "+i.state.Text);}
   }finally{
-   log.Add(Status.Text);Status.ToolTip=Status.Text;
+   failed.AddRange(remaining);
+   if(remaining.Length>0)Status.Text+=" • Не повторено ошибок "+remaining.Length;
+   Record(Status.Text);
+   if(historyError!=null)Status.Text+=" • Не удалось записать журнал; сохраните отчёт вручную.";
+   Status.ToolTip=Status.Text+(historyError==null?"":"\n"+historyError);
+   if(newPc && !cancel && failed.Count==0){
+    if(op=="check")Mode.Text="Новый ПК • 2/3  Проверьте версии и нажмите «Установить». Установленные программы пропускаются, если обновления выключены.";
+    else if(op=="install")Mode.Text="Новый ПК • 3/3  Установка завершена. Проверьте журнал, драйверы и Windows Update самостоятельно.";
+   }
    foreach(var k in controls)Get<FrameworkElement>(k).IsEnabled=true;
    B("stop").IsEnabled=false;B("retry").IsEnabled=failed.Count>0;busy=false;
   }
  }
- void Capture(string name){
-  ui.Measure(new Size(1130,760));ui.Arrange(new Rect(0,0,1130,760));ui.UpdateLayout();
-  var bmp=new RenderTargetBitmap(1130,760,96,96,PixelFormats.Pbgra32);bmp.Render(ui);
+ void Capture(string name,int width=1130,int height=760){
+  ui.Measure(new Size(width,height));ui.Arrange(new Rect(0,0,width,height));ui.UpdateLayout();
+  var bmp=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);bmp.Render(ui);
   var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bmp));
   using(var f=File.Create(name+".png"))png.Save(f);
  }
@@ -239,7 +327,18 @@ class Luma {
   File.WriteAllText("tests.log","");
   Assert(all.Count==27 && all.All(i=>i.hash.Length==64),"catalog");
   B("p1").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-  Assert(Selected.Count()==3,"preset and owner filter");Capture("catalog");
+  Assert(Selected.Count()==3 && newPc && !C("updates").IsChecked.Value && Mode.Text.Contains("1/3"),"new PC mode and owner filter");Capture("catalog");
+  var initial=Selected.Select(i=>i.id).ToArray();
+  StoreSet("Мой набор",false);
+  SelectSet("-");
+  LoadSavedSet("Мой набор");
+  Assert(Selected.Select(i=>i.id).SequenceEqual(initial) && !newPc,"named set save and restore");
+  bool duplicate=false;try{StoreSet("Мой набор",false);}catch(IOException){duplicate=true;}
+  Assert(duplicate,"named set overwrite requires confirmation");
+  bool traversal=false;try{SetPath("..\\evil");}catch{traversal=true;}Assert(traversal,"named set path blocked");
+  var persisted=new Luma(storage);
+  persisted.LoadSavedSet("Мой набор");Assert(persisted.Selected.Select(i=>i.id).SequenceEqual(initial),"named set survives restart");
+  StoreSet("Мой набор",true);Capture("sets");
   var pair=all.Take(2).ToArray();
   ReadSet(pair.Select(i=>i.id).ToArray());
   foreach(var a in new[]{new string[0],new[]{"--override"},new[]{"Google.Chrome"},new[]{"7zip.7zip","7zip.7zip"}}){
@@ -253,10 +352,16 @@ class Luma {
   await Queue(pair,"install","AMD64");Assert(cmds.Count==3 && failed.Count==0,"skip installed");
   C("updates").IsChecked=true;await Queue(pair,"install","AMD64");Assert(cmds.Count(s=>s.StartsWith("upgrade "))==2,"upgrade");
   C("updates").IsChecked=false;
+  cmds.Clear();exec=c=>{cmds.Add(c);return c=="--version"?new Reply(0,"v1.30.320"):c.StartsWith("list ") && c.Contains(pair[1].id)?new Reply(-1978335212,""):new Reply(0,"Installed 1.0");};
+  await Queue(pair,"upgrade","AMD64");
+  Assert(cmds.Count(c=>c.StartsWith("upgrade "))==1 && !cmds.Any(c=>c.StartsWith("install ")) && pair[1].state.Text.Contains("Пропуск"),"upgrade selected installed only");
   bool fail=true;
   exec=s=>s=="--version"?new Reply(0,"v1.30.320"):s.StartsWith("list ")?new Reply(-1978335212,""):new Reply(fail && s.Contains("7zip")?5:0,"mock");
   await Queue(pair,"install","AMD64");Assert(failed.Count==1 && B("retry").IsEnabled,"failure continues");
-  fail=false;await Queue(failed.ToArray(),"install","AMD64");Assert(failed.Count==0 && pair[0].state.Text=="Установлено","retry");
+  string failedHistory=historyFile;
+  Assert(File.ReadAllText(failedHistory).Contains("Ошибка"),"persistent error history");
+  fail=false;await Queue(failed.ToArray(),"install","AMD64",true,lastUpdate);Assert(failed.Count==0 && pair[0].state.Text=="Установлено","retry");
+  Assert(File.Exists(failedHistory) && historyFile!=failedHistory && File.ReadAllText(historyFile).Contains("retry=True") && File.ReadAllText(historyFile).Contains("Установлено"),"retry history retained");
   exec=s=>{if(s.StartsWith("list "))ui.Dispatcher.Invoke(()=>B("stop").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));return new Reply(0,"v1.30.320");};
   await Queue(pair,"install","AMD64");Assert(pair.All(i=>i.state.Text=="Отменено"),"cancel before write");
   string dir=Directory.CreateDirectory("fixture-"+Guid.NewGuid().ToString("N")).FullName;
@@ -293,12 +398,15 @@ class Luma {
   string opened=null;openSite=u=>opened=u;cmds.Clear();
   B("nvidia").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
   Assert(opened==NvidiaUrl && cmds.Count==0 && !all.Any(i=>i.id.ToLowerInvariant().Contains("nvidia")),"NVIDIA official page only");
-  var demo=new Luma();demo.C("owner").IsChecked=true;demo.Owner();demo.SelectSet("3");demo.Capture("gaming");
+  var demo=new Luma(storage);demo.C("owner").IsChecked=true;demo.Owner();demo.SelectSet("3");demo.Capture("gaming");demo.Capture("minimum",940,680);
+  NewPc();exec=c=>new Reply(0,"v1.30.320");
+  await Queue(Selected.ToArray(),"check","AMD64");Assert(Mode.Text.Contains("2/3"),"new PC review step");
+  await Queue(Selected.ToArray(),"install","AMD64");Assert(Mode.Text.Contains("3/3"),"new PC completion step");
  }
  [STAThread] static int Main(string[] args){
   bool test=args.Contains("--test");
   try{
-   var app=new Application();var l=new Luma();
+   var app=new Application();var l=new Luma((test || args.Any(a=>a.StartsWith("--probe")))?Path.Combine(Path.GetTempPath(),"Luma-Installer-Test-"+Guid.NewGuid().ToString("N")):null);
    bool officeProbe=args.Contains("--probe-openoffice") || args.Contains("--probe-download-openoffice");
    bool downloadProbe=args.Contains("--probe-download-7zip") || args.Contains("--probe-download-openoffice");
    if(test || args.Contains("--probe") || officeProbe || downloadProbe){
@@ -312,7 +420,7 @@ class Luma {
     }));
     return app.Run();
    }
-   var w=new Window{Title="Luma App Installer  •  1.0.1 Beta",Content=l.ui,Width=1130,Height=760,MinWidth=940,MinHeight=680,WindowStartupLocation=WindowStartupLocation.CenterScreen};
+   var w=new Window{Title="Luma App Installer  •  1.1.0 Beta",Content=l.ui,Width=1130,Height=760,MinWidth=940,MinHeight=680,WindowStartupLocation=WindowStartupLocation.CenterScreen};
    w.Closing+=(s,e)=>{if(l.busy){e.Cancel=true;l.B("stop").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));}};
    return app.Run(w);
   }catch(Exception e){if(test)File.WriteAllText("tests.log",e.ToString());else MessageBox.Show(e.Message);return 1;}

@@ -8,20 +8,22 @@
 <Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition/></Grid.ColumnDefinitions>
 <Border Background="#320E0921" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="24">
 <DockPanel Margin="15">
-<StackPanel DockPanel.Dock="Bottom"><Image Name="qr" Width="82" Height="82"/><TextBlock Text="TikTok  ·  @luma.by.ingraveyard" FontSize="12" HorizontalAlignment="Center" Margin="0,6,0,10"/><StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><Button Name="git">GitHub</Button><Button Name="boost">Boosty</Button></StackPanel></StackPanel>
-<StackPanel><Image Name="cat" Height="137"/><TextBlock FontSize="28" FontWeight="Bold" HorizontalAlignment="Center">Luma</TextBlock><TextBlock Foreground="#D1C2FF" HorizontalAlignment="Center" Margin="0,0,0,19">App Installer   /   1.0.1 Beta</TextBlock>
+<StackPanel DockPanel.Dock="Bottom"><Image Name="qr" Width="74" Height="74" RenderOptions.BitmapScalingMode="NearestNeighbor"/><TextBlock Text="TikTok  ·  @luma.by.ingraveyard" FontSize="12" HorizontalAlignment="Center" Margin="0,6,0,10"/><StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><Button Name="git">GitHub</Button><Button Name="boost">Boosty</Button></StackPanel></StackPanel>
+<StackPanel><Image Name="cat" Height="137"/><TextBlock FontSize="28" FontWeight="Bold" HorizontalAlignment="Center">Luma</TextBlock><TextBlock Foreground="#D1C2FF" HorizontalAlignment="Center" Margin="0,0,0,19">App Installer   /   1.1.0 Beta</TextBlock>
 <StackPanel Name="sets"><Button Name="p1">Новый ПК</Button><Button Name="p2">Офис</Button><Button Name="p3">Игровой</Button><Button Name="p4">Диагностика</Button><Button Name="clear">Снять выбор</Button></StackPanel>
 </StackPanel></DockPanel></Border>
 <DockPanel Grid.Column="1" Margin="20,4,0,0">
 <StackPanel DockPanel.Dock="Top" Name="top">
 <DockPanel><StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button Name="load">Импорт</Button><Button Name="save">Экспорт</Button></StackPanel><TextBlock FontSize="26" FontWeight="SemiBold" Name="count" VerticalAlignment="Center"/></DockPanel>
 <WrapPanel Margin="3,12"><CheckBox Name="owner" Margin="0,0,24,0">Я владелец ПК • личная установка</CheckBox><CheckBox Name="updates">Обновлять установленные</CheckBox></WrapPanel>
-<TextBlock Foreground="#CCBDF5" Margin="3,0,0,12">↓ доступно скачивание   ·   Версия на карточке из каталога   ·   Нажмите ⓘ для условий</TextBlock>
+<WrapPanel Margin="3,0,0,5" VerticalAlignment="Center"><TextBlock Text="Мои наборы" VerticalAlignment="Center" Margin="0,0,10,0"/><ComboBox Name="customSets" IsEditable="True" Width="220" Foreground="#151124" VerticalAlignment="Center" MaxDropDownHeight="200"/><Button Name="useSet">Выбрать</Button><Button Name="storeSet">Сохранить</Button></WrapPanel>
+<TextBlock Name="mode" TextWrapping="Wrap" Foreground="#D8CBFF" Margin="3,0,0,8">Выбирайте готовые или собственные наборы. Обновления только по подтверждению.</TextBlock>
+<TextBlock Foreground="#CCBDF5" Margin="3,0,0,12" TextWrapping="Wrap">↓ доступно скачивание   ·   Версия на карточке из каталога   ·   Нажмите ⓘ для условий</TextBlock>
 </StackPanel>
 <StackPanel DockPanel.Dock="Bottom">
 <ProgressBar Name="bar" Height="5" Margin="4,12" Background="#372D50" Foreground="#BDA0FF" BorderThickness="0"/>
 <TextBlock Name="status" Margin="4,0,0,9" TextTrimming="CharacterEllipsis" Foreground="#D8CBFF">Выберите набор или отметьте приложения вручную.</TextBlock>
-<WrapPanel><Button Name="check">Проверить</Button><Button Name="install" Background="#7645D5">Установить</Button><Button Name="download">Скачать</Button><Button Name="stop" IsEnabled="False">Отмена</Button><Button Name="retry" IsEnabled="False">Повтор</Button><Button Name="report" IsEnabled="False">Отчёт</Button></WrapPanel>
+<WrapPanel><Button Name="check">Проверить</Button><Button Name="install" Background="#7645D5">Установить</Button><Button Name="upgrade">Обновить</Button><Button Name="download">Скачать</Button><Button Name="stop" IsEnabled="False">Отмена</Button><Button Name="retry" IsEnabled="False">Повтор</Button><Button Name="report" IsEnabled="False">Отчёт</Button><Button Name="history">Журнал</Button></WrapPanel>
 </StackPanel>
 <Button DockPanel.Dock="Bottom" Name="nvidia" ToolTip="https://www.nvidia.com/en-us/software/nvidia-app/" Background="#2546B894">NVIDIA App   ↗     Ручная установка с сайта NVIDIA    ·    Без запуска драйверов</Button>
 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><UniformGrid Name="cards" Columns="3" VerticalAlignment="Top"/></ScrollViewer>
